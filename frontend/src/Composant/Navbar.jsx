@@ -1,0 +1,45 @@
+import React, { Component } from 'react';
+import { Link } from 'react-router-dom';
+import '../App.css';
+
+class Navbar extends Component {
+    render() {
+        const { role, isLoggedIn } = this.props;
+
+        return (
+            <nav className="navbar">
+                <div className="navbar-brand">
+                    <Link to="/" className="navbar-logo">UniAffect</Link>
+                </div>
+
+                <ul className="navbar-links">
+                    {isLoggedIn && role === 'etudiant' && (
+                        <>
+                            <li><Link to="/etudiant/inscription">Inscription</Link></li>
+                            <li><Link to="/etudiant/suivi">Suivi Dossier</Link></li>
+                            <li><Link to="/etudiant/notifications">Notifications</Link></li>
+                        </>
+                    )}
+
+                    {isLoggedIn && role === 'admin' && (
+                        <>
+                            <li><Link to="/admin/inscriptions">Gestion Inscriptions</Link></li>
+                            <li><Link to="/admin/affectations">Affectation Filières</Link></li>
+                        </>
+                    )}
+
+                    {!isLoggedIn ? (
+                        <>
+                            <li><Link to="/login" className="nav-btn-login">Connexion</Link></li>
+                            <li><Link to="/register" className="nav-btn-register">Inscription</Link></li>
+                        </>
+                    ) : (
+                        <li><button className="nav-btn-logout">Déconnexion</button></li>
+                    )}
+                </ul>
+            </nav>
+        );
+    }
+}
+
+export default Navbar;
