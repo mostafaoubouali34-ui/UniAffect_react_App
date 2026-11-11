@@ -8,8 +8,12 @@ import Accueil from '../pages/Home/Accueil';
 import Login from '../pages/Auth/Login' ;
 import Register from '../pages/Auth/Register' ;
 
+
 import GestionInscription from '../pages/Administrateur/GestionInscription';
 import AffectationFiliere from '../pages/Administrateur/AffectationFiliere';
+
+import FormulaireInscription from '../pages/students/FormulaireInscription';
+import MesNotification from '../pages/students/MesNotification' ;
 
 const InscriptionEtudiant = () => <div style={{padding: '20px'}}><h3>Formulaire d'inscription étudiant</h3></div>;
 const SuiviDossier = () => <div style={{padding: '20px'}}><h3>Suivi de votre dossier</h3></div>;
@@ -31,10 +35,10 @@ export default class AppRouter extends Component {
                     <Route path='/Register' element = {<Register />} />
 
                     
-                    <Route path="/etudiant" element={<StudentsLayout />}>
-                        <Route path="inscription" element={<InscriptionEtudiant />} />
+                    <Route path="/students" element={<StudentsLayout />}>
+                        <Route path="inscription" element={<FormulaireInscription />} />
                         <Route path="suivi" element={<SuiviDossier />} />
-                        <Route path="notifications" element={<NotificationsEtudiant />} />
+                        <Route path="notifications" element={<MesNotification />} />
                     </Route>
 
                     

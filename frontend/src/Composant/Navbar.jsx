@@ -3,6 +3,10 @@ import { Link } from 'react-router-dom';
 import '../App.css';
 
 class Navbar extends Component {
+    handleLogout = () => {
+        window.location.href = '/login';
+    };
+
     render() {
         const { role, isLoggedIn } = this.props;
 
@@ -34,7 +38,7 @@ class Navbar extends Component {
                             <li><Link to="/register" className="nav-btn-register">Inscription</Link></li>
                         </>
                     ) : (
-                        <li><button className="nav-btn-logout">Déconnexion</button></li>
+                        <li><button onClick={this.handleLogout} className="nav-btn-logout">Déconnexion</button></li>
                     )}
                 </ul>
             </nav>
