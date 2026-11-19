@@ -17,6 +17,7 @@ class User extends Authenticatable
         'prenom',
         'email',
         'password',
+        'role',
     ];
 
     // $hidden : colonnes qu'on ne renvoie JAMAIS à React
@@ -24,4 +25,17 @@ class User extends Authenticatable
     protected $hidden = [
         'password',
     ];
+
+    // Vérifie si l'utilisateur possède les droits administrateur
+    public function isAdmin(): bool
+    {
+        return strtolower((string) $this->email) === 'admin@gmail.com'
+            || ($this->role ?? null) === 'admin';
+    }
+    public function document()
+    {
+        return $this->hasOne(Document::class);
+    }
+
 }
+

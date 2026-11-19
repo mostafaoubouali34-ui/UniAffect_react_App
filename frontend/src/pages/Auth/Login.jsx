@@ -22,36 +22,61 @@ export default class Login extends Component {
         this.setState({ [e.target.name]: e.target.value });
     };
 
+    isAdminSession = (data, submittedEmail) => {
+        const user = data?.user;
+        const cleanEmail = (user?.email || submittedEmail || '').trim().toLowerCase();
+
+        return (
+            data?.is_admin === true ||
+            data?.role === 'admin' ||
+            user?.role === 'admin' ||
+            cleanEmail === 'admin@gmail.com'
+        );
+    };
+
+    // Étudiant : profil s'il a déjà un dossier, sinon inscription
+    getStudentRoute = async () => {
+        try {
+            const res = await api.get('/document');
+            return res.data.data ? '/students/profil' : '/students/inscription';
+        } catch (err) {
+            return '/students/inscription';
+        }
+    };
+
     handleSubmit = async (e) => {
         e.preventDefault();
-        const { email, password } = this.state;
+        const email = this.state.email.trim();
+        const { password } = this.state;
 
         this.setState({ loading: true, error: '' });
 
         try {
             const response = await api.post('/login', { email, password });
+            const data = response.data || {};
+            const isAdmin = this.isAdminSession(data, email);
+            const role = isAdmin ? 'admin' : (data.role || data.user?.role || 'etudiant');
 
-            if (response.data.token) {
-                localStorage.setItem('token', response.data.token);
+            if (data.token) {
+                localStorage.setItem('token', data.token);
             }
-            if (response.data.user) {
-                localStorage.setItem('user', JSON.stringify(response.data.user));
+            if (data.user) {
+                localStorage.setItem('user', JSON.stringify({ ...data.user, role }));
             }
+            localStorage.setItem('role', role);
+            localStorage.setItem('is_admin', JSON.stringify(isAdmin));
 
-            const user = response.data.user;
-            const isAdmin =
-                user?.role === 'admin' ||
-                user?.email?.toLowerCase() === 'admin@gmail.com' ||
-                email.trim().toLowerCase() === 'admin@gmail.com';
-
-            const targetRoute = isAdmin ? '/admin/inscriptions' : '/students/inscription';
+            // Le token est déjà enregistré : api.get('/document') fonctionne
+            const targetRoute = isAdmin
+                ? '/admin/inscriptions'
+                : await this.getStudentRoute();
 
             this.setState({ loading: false, redirectTo: targetRoute });
         } catch (err) {
-            const data = err.response?.data;
-            const message = data?.errors
-                ? Object.values(data.errors)[0][0]
-                : data?.message || 'Impossible de contacter le serveur.';
+            const errorData = err.response?.data;
+            const message = errorData?.errors
+                ? Object.values(errorData.errors)[0][0]
+                : errorData?.message || 'Impossible de contacter le serveur.';
 
             this.setState({ error: message, loading: false });
         }

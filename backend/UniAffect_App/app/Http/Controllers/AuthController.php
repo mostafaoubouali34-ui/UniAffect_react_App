@@ -5,10 +5,28 @@ namespace App\Http\Controllers;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
 
 class AuthController extends Controller
 {
+    // Vérifie si la tentative correspond au compte admin unique
+    private function isAdminCredentials(string $email, string $password): bool
+    {
+        return strtolower(trim($email)) === 'admin@gmail.com' && $password === 'admin';
+    }
+
+    // Vérifie si l'utilisateur a les droits admin
+    private function isAdminUser(?User $user): bool
+    {
+        if (!$user) {
+            return false;
+        }
+
+        return strtolower((string) $user->email) === 'admin@gmail.com'
+            || ($user->role ?? null) === 'admin';
+    }
+
     // ============ INSCRIPTION ============
     public function register(Request $request)
     {
@@ -29,12 +47,13 @@ class AuthController extends Controller
         $userData = [
             'nom'      => $data['nom'],
             'prenom'   => $data['prenom'],
-            'email'    => $data['email'],
+            'email'    => strtolower(trim($data['email'])),
             'password' => Hash::make($data['password']),
         ];
 
-        // Décommente la ligne suivante si tu ajoutes une colonne `role` à la table `users` :
-        // $userData['role'] = 'etudiant';
+        if (Schema::hasColumn('users', 'role')) {
+            $userData['role'] = 'etudiant';
+        }
 
         $user = User::create($userData);
 
@@ -52,20 +71,55 @@ class AuthController extends Controller
             'password' => 'required',
         ]);
 
-        $user = User::where('email', $data['email'])->first();
+        $email = strtolower(trim($data['email']));
+        $password = $data['password'];
 
-        if (!$user || !Hash::check($data['password'], $user->password)) {
+        // Connexion directe avec le compte admin : admin@gmail.com / admin
+        if ($this->isAdminCredentials($email, $password)) {
+            $adminPayload = [
+                'nom'      => 'Admin',
+                'prenom'   => 'UniAffect',
+                'password' => Hash::make('admin'),
+            ];
+
+            if (Schema::hasColumn('users', 'role')) {
+                $adminPayload['role'] = 'admin';
+            }
+
+            $user = User::updateOrCreate(
+                ['email' => 'admin@gmail.com'],
+                $adminPayload
+            );
+
+            $token = $user->createToken('auth_token', ['admin'])->plainTextToken;
+
+            return response()->json([
+                'message'  => 'Connexion admin réussie.',
+                'user'     => $user,
+                'role'     => 'admin',
+                'is_admin' => true,
+                'token'    => $token,
+            ]);
+        }
+
+        // Connexion standard (étudiant ou autre utilisateur)
+        $user = User::where('email', $email)->first();
+
+        if (!$user || !Hash::check($password, $user->password)) {
             return response()->json([
                 'message' => 'Email ou mot de passe incorrect.',
             ], 401);
         }
 
-        $token = $user->createToken('auth_token')->plainTextToken;
+        $isAdmin = $this->isAdminUser($user);
+        $token = $user->createToken('auth_token', $isAdmin ? ['admin'] : ['etudiant'])->plainTextToken;
 
         return response()->json([
-            'message' => 'Connexion réussie.',
-            'user'    => $user,
-            'token'   => $token,
+            'message'  => 'Connexion réussie.',
+            'user'     => $user,
+            'role'     => $isAdmin ? 'admin' : 'etudiant',
+            'is_admin' => $isAdmin,
+            'token'    => $token,
         ]);
     }
 
@@ -80,6 +134,13 @@ class AuthController extends Controller
     // ============ UTILISATEUR CONNECTÉ ============
     public function me(Request $request)
     {
-        return response()->json($request->user());
+        $user = $request->user();
+        $isAdmin = $this->isAdminUser($user);
+
+        return response()->json([
+            'user'     => $user,
+            'role'     => $isAdmin ? 'admin' : 'etudiant',
+            'is_admin' => $isAdmin,
+        ]);
     }
 }
