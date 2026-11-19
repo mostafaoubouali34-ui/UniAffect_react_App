@@ -8,7 +8,7 @@ class StudentsLayout extends Component {
     render() {
         return (
             <div className="student-layout-container">
-                <Navbar isLoggedIn={true} role="student" />
+                <Navbar isLoggedIn={true} role="students" />
 
                 <main className="page-stu">
                     <Outlet />

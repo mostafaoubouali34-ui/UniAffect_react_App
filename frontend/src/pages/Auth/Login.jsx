@@ -3,6 +3,7 @@ import { Link, Navigate } from 'react-router-dom';
 import Navbar from '../../Composant/Navbar';
 import Footer from '../../Composant/Footer';
 import Input from '../../Composant/Input';
+import api from '../../api/axios';
 import '../../App.css';
 
 export default class Login extends Component {
@@ -13,29 +14,52 @@ export default class Login extends Component {
             password: '',
             error: '',
             loading: false,
-            redirectTo: null // Pour gérer la redirection automatique après succès
+            redirectTo: null,
         };
     }
 
-    // Gestion des changements dans les champs de saisie
     handleChange = (e) => {
         this.setState({ [e.target.name]: e.target.value });
     };
 
-    // Soumission du formulaire de connexion vers l'API Laravel
-    handleSubmit = (e) => {
+    handleSubmit = async (e) => {
         e.preventDefault();
         const { email, password } = this.state;
 
         this.setState({ loading: true, error: '' });
 
-    }
-        
+        try {
+            const response = await api.post('/login', { email, password });
+
+            if (response.data.token) {
+                localStorage.setItem('token', response.data.token);
+            }
+            if (response.data.user) {
+                localStorage.setItem('user', JSON.stringify(response.data.user));
+            }
+
+            const user = response.data.user;
+            const isAdmin =
+                user?.role === 'admin' ||
+                user?.email?.toLowerCase() === 'admin@gmail.com' ||
+                email.trim().toLowerCase() === 'admin@gmail.com';
+
+            const targetRoute = isAdmin ? '/admin/inscriptions' : '/students/inscription';
+
+            this.setState({ loading: false, redirectTo: targetRoute });
+        } catch (err) {
+            const data = err.response?.data;
+            const message = data?.errors
+                ? Object.values(data.errors)[0][0]
+                : data?.message || 'Impossible de contacter le serveur.';
+
+            this.setState({ error: message, loading: false });
+        }
+    };
 
     render() {
         const { email, password, error, loading, redirectTo } = this.state;
 
-        // Redirection automatique si le state redirectTo est défini
         if (redirectTo) {
             return <Navigate to={redirectTo} replace />;
         }
@@ -88,4 +112,3 @@ export default class Login extends Component {
         );
     }
 }
-

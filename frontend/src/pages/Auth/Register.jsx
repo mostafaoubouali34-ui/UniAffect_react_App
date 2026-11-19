@@ -1,8 +1,9 @@
 import React, { Component } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, Navigate } from 'react-router-dom';
 import Navbar from '../../Composant/Navbar';
 import Footer from '../../Composant/Footer';
 import Input from '../../Composant/Input';
+import api from '../../api/axios';
 import '../../App.css';
 
 export default class Register extends Component {
@@ -15,7 +16,8 @@ export default class Register extends Component {
             password: '',
             password_confirmation: '',
             error: '',
-            loading: false
+            loading: false,
+            redirectTo: null,
         };
     }
 
@@ -23,28 +25,47 @@ export default class Register extends Component {
         this.setState({ [e.target.name]: e.target.value });
     };
 
-    handleSubmit = (e) => {
+    handleSubmit = async (e) => {
         e.preventDefault();
         const { nom, prenom, email, password, password_confirmation } = this.state;
 
-        
         if (password !== password_confirmation) {
-            this.setState({ error: "Les mots de passe ne correspondent pas." });
+            this.setState({ error: 'Les mots de passe ne correspondent pas.' });
             return;
         }
 
         this.setState({ loading: true, error: '' });
 
-        
-        console.log("Tentative d'inscription avec :", { nom, prenom, email, password });
+        try {
+            const response = await api.post('/register', {
+                nom,
+                prenom,
+                email,
+                password,
+                password_confirmation,
+            });
 
-        setTimeout(() => {
-            this.setState({ loading: false });
-        }, 1000);
+            if (response.data.token) {
+                localStorage.setItem('token', response.data.token);
+            }
+
+            this.setState({ loading: false, redirectTo: '/Login' });
+        } catch (err) {
+            const data = err.response?.data;
+            const message = data?.errors
+                ? Object.values(data.errors)[0][0]
+                : data?.message || 'Impossible de contacter le serveur.';
+
+            this.setState({ error: message, loading: false });
+        }
     };
 
     render() {
-        const { nom, prenom, email, password, password_confirmation, error, loading } = this.state;
+        const { nom, prenom, email, password, password_confirmation, error, loading, redirectTo } = this.state;
+
+        if (redirectTo) {
+            return <Navigate to={redirectTo} replace />;
+        }
 
         return (
             <div className="auth-container">

@@ -9,6 +9,7 @@ class Navbar extends Component {
 
     render() {
         const { role, isLoggedIn } = this.props;
+        console.log("Navbar State -> isLoggedIn:", isLoggedIn, "| role:", role);
 
         return (
             <nav className="navbar">
@@ -17,11 +18,11 @@ class Navbar extends Component {
                 </div>
 
                 <ul className="navbar-links">
-                    {isLoggedIn && role === 'etudiant' && (
+                    {isLoggedIn && role === 'students' && (
                         <>
-                            <li><Link to="/etudiant/inscription">Inscription</Link></li>
-                            <li><Link to="/etudiant/suivi">Suivi Dossier</Link></li>
-                            <li><Link to="/etudiant/notifications">Notifications</Link></li>
+                            <li><Link to="/students/profil">profil</Link></li>
+                            <li><Link to="/students/Suivi">Suivi Dossier</Link></li>
+                            <li><Link to="/students/Notifications">Notifications</Link></li>
                         </>
                     )}
 
@@ -29,6 +30,7 @@ class Navbar extends Component {
                         <>
                             <li><Link to="/admin/inscriptions">Gestion Inscriptions</Link></li>
                             <li><Link to="/admin/affectations">Affectation Filières</Link></li>
+                            <li><Link to="/admin/AjouterFiliere">Ajouter Filiere</Link></li>
                         </>
                     )}
 
