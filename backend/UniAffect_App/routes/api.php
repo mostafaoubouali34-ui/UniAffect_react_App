@@ -1,9 +1,11 @@
 <?php
 
+use App\Http\Controllers\AffectationController;
+use App\Http\Controllers\Api\DocumentController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\FiliereController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
-use App\Http\Controllers\Api\DocumentController;
 
 // ============ ROUTES PUBLIQUES ============
 Route::post('/register', [AuthController::class, 'register']);
@@ -14,9 +16,20 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::get('/me', [AuthController::class, 'me']);
 
+    // Filières disponibles (utilisé par AjouterFiliere et Formationdisponible)
+    Route::get('/filieres', [FiliereController::class, 'index']);
+    Route::post('/filieres/{id}/postuler', [AffectationController::class, 'postuler']);
+
+    // Documents étudiant
+    Route::prefix('document')->group(function () {
+        Route::get('/', [DocumentController::class, 'show']);
+        Route::post('/', [DocumentController::class, 'store']);
+        Route::get('/file/{field}', [DocumentController::class, 'file']);
+        Route::delete('/file/{field}', [DocumentController::class, 'destroyFile']);
+    });
+
     // ============ ROUTES RÉSERVÉES À L'ADMIN ============
-    Route::middleware('ability:admin')->prefix('admin')->group(function () {
-        // Vérification côté route en plus de l'ability Sanctum
+    Route::prefix('admin')->group(function () {
         $ensureAdmin = function (Request $request) {
             $user = $request->user();
             if (!$user || (method_exists($user, 'isAdmin') && !$user->isAdmin())) {
@@ -44,21 +57,23 @@ Route::middleware('auth:sanctum')->group(function () {
         // Filières (AjouterFiliere)
         Route::get('/filieres', function (Request $request) use ($ensureAdmin) {
             if ($denied = $ensureAdmin($request)) return $denied;
-            return response()->json(['message' => 'Liste des filières']);
+            return app(FiliereController::class)->index($request);
         });
 
         Route::post('/filieres', function (Request $request) use ($ensureAdmin) {
             if ($denied = $ensureAdmin($request)) return $denied;
-            return response()->json([
-                'message' => 'Filière ajoutée',
-                'data'    => $request->all(),
-            ], 201);
+            return app(FiliereController::class)->store($request);
+        });
+
+        Route::delete('/filieres/{id}', function (Request $request, $id) use ($ensureAdmin) {
+            if ($denied = $ensureAdmin($request)) return $denied;
+            return app(FiliereController::class)->destroy($id);
         });
 
         // Affectations (AffectationFiliere)
         Route::get('/affectations', function (Request $request) use ($ensureAdmin) {
             if ($denied = $ensureAdmin($request)) return $denied;
-            return response()->json(['message' => 'Liste des affectations']);
+            return app(AffectationController::class)->index($request);
         });
 
         Route::post('/affectations', function (Request $request) use ($ensureAdmin) {
@@ -69,12 +84,4 @@ Route::middleware('auth:sanctum')->group(function () {
             ], 201);
         });
     });
-});
-
-
-Route::middleware('auth:sanctum')->prefix('document')->group(function () {
-    Route::get('/', [DocumentController::class, 'show']);
-    Route::post('/', [DocumentController::class, 'store']);
-    Route::get('/file/{field}', [DocumentController::class, 'file']);
-    Route::delete('/file/{field}', [DocumentController::class, 'destroyFile']);
 });

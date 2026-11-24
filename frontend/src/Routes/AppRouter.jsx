@@ -14,7 +14,7 @@ import AjouterFiliere from '../pages/Administrateur/AjouterFiliere';
 
 import FormulaireInscription from '../pages/students/FormulaireInscription';
 import MesNotification from '../pages/students/MesNotification';
-import SuiviDossier from '../pages/students/SuiviDossier';
+import Formationdisponible from '../pages/students/Formationdisponible';
 
 import ProfilEtudiant  from '../pages/students/ProfilEtudiant' ; 
 
@@ -38,7 +38,7 @@ export default class AppRouter extends Component {
                     
                     <Route path="/students" element={<StudentsLayout />}>
                         <Route path="inscription" element={<FormulaireInscription />} />
-                        <Route path="suivi" element={<SuiviDossier />} />
+                        <Route path="suivi" element={<Formationdisponible />} />
                         <Route path="notifications" element={<MesNotification />} />
                         <Route path="profil" element={<ProfilEtudiant />} />
                     </Route>

@@ -1,40 +1,99 @@
 import React, { Component } from 'react';
+import api from '../../api/axios';
 import '../../App.css';
 
-// Données locales (à remplacer par vos propres données)
-const FILIERES = [
-    { id: 1, nom: 'Informatique', cycle: 'Licence' },
-    { id: 2, nom: 'Mathématiques', cycle: 'Licence' },
-    { id: 3, nom: 'Génie Logiciel', cycle: 'Master' },
-    { id: 4, nom: 'Data Science', cycle: 'Master' },
-    { id: 5, nom: 'Intelligence Artificielle', cycle: 'Doctorat' }
-];
-
-const ETUDIANTS = [
-    { id: 1, cne: 'R130012345', nom: 'Alaoui', prenom: 'Youssef', filiere_actuelle: 'Informatique' },
-    { id: 2, cne: 'R130012346', nom: 'Bennani', prenom: 'Sara', filiere_actuelle: 'Informatique' },
-    { id: 3, cne: 'R130012347', nom: 'Idrissi', prenom: 'Omar', filiere_actuelle: 'Mathématiques' },
-    { id: 4, cne: 'R130012348', nom: 'Tazi', prenom: 'Salma', filiere_actuelle: 'Génie Logiciel' },
-    { id: 5, cne: 'R130012349', nom: 'Fassi', prenom: 'Karim', filiere_actuelle: 'Génie Logiciel' },
-    { id: 6, cne: 'R130012350', nom: 'Chraibi', prenom: 'Nada', filiere_actuelle: 'Data Science' },
-    { id: 7, cne: 'R130012351', nom: 'Amrani', prenom: 'Hamza', filiere_actuelle: 'Intelligence Artificielle' }
-];
+const normalizeCycle = (val) => {
+    const clean = String(val ?? '').trim();
+    if (!clean) return '';
+    return clean.charAt(0).toUpperCase() + clean.slice(1).toLowerCase();
+};
 
 export default class ConsultationEtudiantsFiliere extends Component {
     constructor(props) {
         super(props);
 
-        const niveauInitial = 'Master';
-        const premiere = FILIERES.find(f => f.cycle === niveauInitial);
-
         this.state = {
             niveaux: ['Licence', 'Master', 'Doctorat'],
-            niveauActuel: niveauInitial,
-            filiereActive: premiere ? premiere.nom : ''
+            niveauActuel: 'Master',
+            filieres: [],
+            etudiants: [],
+            filiereActive: '',
+            loading: true,
+            error: ''
         };
+
+        this.pollInterval = null;
     }
 
-    // Protection contre l'injection HTML dans l'export PDF
+    componentDidMount() {
+        this.fetchDonnees(true);
+        // Mise à jour automatique en arrière-plan toutes les 10 secondes
+        this.pollInterval = setInterval(() => {
+            this.fetchDonnees(false);
+        }, 10000);
+    }
+
+    componentWillUnmount() {
+        if (this.pollInterval) {
+            clearInterval(this.pollInterval);
+        }
+    }
+
+    fetchDonnees = async (showLoader = true) => {
+        if (showLoader) {
+            this.setState({ loading: true, error: '' });
+        }
+
+        try {
+            const response = await api.get('/admin/affectations');
+            const rawFilieres = Array.isArray(response.data?.filieres) ? response.data.filieres : [];
+            const etudiants = Array.isArray(response.data?.etudiants) ? response.data.etudiants : [];
+
+            const filieres = rawFilieres.map(f => ({
+                ...f,
+                nom: String(f.nom ?? '').trim(),
+                cycle: normalizeCycle(f.cycle)
+            }));
+
+            const cyclesDynamiques = Array.from(
+                new Set([
+                    ...this.state.niveaux.map(normalizeCycle),
+                    ...filieres.map(f => f.cycle).filter(Boolean)
+                ])
+            );
+
+            const niveauActuelNormalise = normalizeCycle(this.state.niveauActuel);
+            const niveauInitial = cyclesDynamiques.includes(niveauActuelNormalise)
+                ? niveauActuelNormalise
+                : (cyclesDynamiques[0] || 'Master');
+
+            const filieresDuNiveau = filieres.filter(f => f.cycle === niveauInitial);
+
+            const filiereCouranteValide = filieresDuNiveau.some(
+                f => f.nom.toLowerCase() === String(this.state.filiereActive || '').toLowerCase()
+            );
+
+            const filiereActive = filiereCouranteValide
+                ? this.state.filiereActive
+                : (filieresDuNiveau.length > 0 ? filieresDuNiveau[0].nom : '');
+
+            this.setState({
+                niveaux: cyclesDynamiques,
+                niveauActuel: niveauInitial,
+                filieres,
+                etudiants,
+                filiereActive,
+                loading: false,
+                error: ''
+            });
+        } catch (err) {
+            this.setState({
+                loading: false,
+                error: err.response?.data?.message || 'Erreur lors du chargement des filières et étudiants.'
+            });
+        }
+    };
+
     escapeHtml = (str) =>
         String(str ?? '')
             .replace(/&/g, '&amp;')
@@ -44,12 +103,17 @@ export default class ConsultationEtudiantsFiliere extends Component {
             .replace(/'/g, '&#39;');
 
     getEtudiantsFiltres = () => {
-        const { filiereActive } = this.state;
-        return ETUDIANTS.filter(e => e.filiere_actuelle === filiereActive);
+        const { filiereActive, etudiants } = this.state;
+        if (!filiereActive) return [];
+        return etudiants.filter(
+            e => String(e.filiere_actuelle || '').trim().toLowerCase() === String(filiereActive).trim().toLowerCase()
+        );
     };
 
     handleNiveauChange = (niveau) => {
-        const filieresDuNiveau = FILIERES.filter(f => f.cycle === niveau);
+        const { filieres } = this.state;
+        const filieresDuNiveau = filieres.filter(f => f.cycle === niveau);
+
         this.setState({
             niveauActuel: niveau,
             filiereActive: filieresDuNiveau.length > 0 ? filieresDuNiveau[0].nom : ''
@@ -61,7 +125,7 @@ export default class ConsultationEtudiantsFiliere extends Component {
     };
 
     handleDownloadPDF = () => {
-        const { filiereActive } = this.state;
+        const { filiereActive, niveauActuel } = this.state;
         const etudiantsFiltres = this.getEtudiantsFiltres();
         const esc = this.escapeHtml;
 
@@ -95,14 +159,15 @@ export default class ConsultationEtudiantsFiliere extends Component {
                 <body>
                     <div class="header">
                         <h2>Liste des Étudiants Inscrits</h2>
-                        <p><strong>Filière :</strong> ${esc(filiereActive)} | <strong>Plateforme :</strong> UniAffect</p>
+                        <p><strong>Cycle :</strong> ${esc(niveauActuel)} | <strong>Filière :</strong> ${esc(filiereActive)} | <strong>Plateforme :</strong> UniAffect</p>
                     </div>
                     <table>
                         <thead>
                             <tr>
                                 <th>#</th>
-                                <th>CNE</th>
+                                <th>CNE / ID</th>
                                 <th>Nom &amp; Prénom</th>
+                                <th>Email</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -114,6 +179,7 @@ export default class ConsultationEtudiantsFiliere extends Component {
                     <td>${index + 1}</td>
                     <td><span class="badge">${esc(et.cne)}</span></td>
                     <td><strong>${esc(et.nom)} ${esc(et.prenom)}</strong></td>
+                    <td>${esc(et.email || '-')}</td>
                 </tr>
             `;
         });
@@ -134,119 +200,146 @@ export default class ConsultationEtudiantsFiliere extends Component {
     };
 
     render() {
-        const { niveaux, niveauActuel, filiereActive } = this.state;
+        const { niveaux, niveauActuel, filieres, etudiants, filiereActive, loading, error } = this.state;
 
-        const filieresFiltrees = FILIERES.filter(f => f.cycle === niveauActuel);
+        const filieresFiltrees = filieres.filter(f => f.cycle === niveauActuel);
         const etudiantsFiltres = this.getEtudiantsFiltres();
 
         return (
             <div className="admin-page">
-                <h2>Consultation des Étudiants par Filière</h2>
-                <p className="page-description">
-                    Sélectionnez un niveau, puis cliquez sur une filière pour afficher la liste des étudiants et exporter le tableau en PDF.
-                </p>
-
-                <div className="niveaux-tabs" style={{ display: 'flex', gap: '15px', marginBottom: '20px' }}>
-                    {niveaux.map(niveau => (
-                        <button
-                            key={niveau}
-                            onClick={() => this.handleNiveauChange(niveau)}
-                            style={{
-                                padding: '12px 24px',
-                                borderRadius: '8px',
-                                border: niveauActuel === niveau ? '2px solid #2563eb' : '1px solid #cbd5e1',
-                                background: niveauActuel === niveau ? '#eff6ff' : '#ffffff',
-                                color: niveauActuel === niveau ? '#1d4ed8' : '#334155',
-                                cursor: 'pointer',
-                                fontWeight: '700',
-                                fontSize: '1rem',
-                                boxShadow: '0 2px 4px rgba(0,0,0,0.05)',
-                                transition: 'all 0.2s ease'
-                            }}
-                        >
-                            {niveau}
-                        </button>
-                    ))}
+                <div>
+                    <h2>Consultation des Étudiants par Filière</h2>
+                    <p className="page-description">
+                        Sélectionnez un niveau, puis cliquez sur une filière pour afficher la liste des étudiants inscrits et exporter en PDF.
+                    </p>
                 </div>
 
-                <div className="filieres-section" style={{ marginBottom: '30px' }}>
-                    <h4 style={{ marginBottom: '10px', color: '#475569', fontSize: '0.95rem' }}>
-                        Filières du cycle <span style={{ color: '#2563eb' }}>{niveauActuel}</span> :
-                    </h4>
-                    <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-                        {filieresFiltrees.length === 0 ? (
-                            <p style={{ color: '#94a3b8', fontStyle: 'italic', fontSize: '0.9rem' }}>
-                                Aucune filière enregistrée pour ce niveau.
-                            </p>
-                        ) : (
-                            filieresFiltrees.map(filiere => (
+                {error && (
+                    <div style={{ padding: '12px 16px', background: '#fef2f2', border: '1px solid #fecaca', color: '#b91c1c', borderRadius: '8px', marginBottom: '15px' }}>
+                        {error}
+                    </div>
+                )}
+
+                {loading ? (
+                    <p style={{ padding: '20px', color: '#64748b' }}>Chargement des filières et des étudiants...</p>
+                ) : (
+                    <>
+                        <div className="niveaux-tabs" style={{ display: 'flex', gap: '15px', marginBottom: '20px', flexWrap: 'wrap' }}>
+                            {niveaux.map(niveau => (
                                 <button
-                                    key={filiere.id}
-                                    onClick={() => this.handleSelectFiliere(filiere.nom)}
+                                    key={niveau}
+                                    type="button"
+                                    onClick={() => this.handleNiveauChange(niveau)}
                                     style={{
-                                        padding: '10px 18px',
-                                        borderRadius: '6px',
-                                        border: '1px solid #cbd5e1',
-                                        background: filiereActive === filiere.nom ? '#2563eb' : '#ffffff',
-                                        color: filiereActive === filiere.nom ? '#ffffff' : '#1e293b',
+                                        padding: '12px 24px',
+                                        borderRadius: '8px',
+                                        border: niveauActuel === niveau ? '2px solid #2563eb' : '1px solid #cbd5e1',
+                                        background: niveauActuel === niveau ? '#eff6ff' : '#ffffff',
+                                        color: niveauActuel === niveau ? '#1d4ed8' : '#334155',
                                         cursor: 'pointer',
-                                        fontWeight: '600',
+                                        fontWeight: '700',
+                                        fontSize: '1rem',
+                                        boxShadow: '0 2px 4px rgba(0,0,0,0.05)',
                                         transition: 'all 0.2s ease'
                                     }}
                                 >
-                                    {filiere.nom}
+                                    {niveau}
                                 </button>
-                            ))
-                        )}
-                    </div>
-                </div>
+                            ))}
+                        </div>
 
-                <div className="table-container">
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '15px', flexWrap: 'wrap', gap: '10px' }}>
-                        <h3 style={{ margin: 0 }}>
-                            Étudiants inscrits dans : <span style={{ color: '#2563eb' }}>{filiereActive || 'Aucune'}</span>
-                        </h3>
+                        <div className="filieres-section" style={{ marginBottom: '30px' }}>
+                            <h4 style={{ marginBottom: '10px', color: '#475569', fontSize: '0.95rem' }}>
+                                Filières du cycle <span style={{ color: '#2563eb' }}>{niveauActuel}</span> :
+                            </h4>
+                            <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+                                {filieresFiltrees.length === 0 ? (
+                                    <p style={{ color: '#94a3b8', fontStyle: 'italic', fontSize: '0.9rem' }}>
+                                        Aucune filière enregistrée pour ce niveau.
+                                    </p>
+                                ) : (
+                                    filieresFiltrees.map(filiere => {
+                                        const count = etudiants.filter(
+                                            e => String(e.filiere_actuelle || '').trim().toLowerCase() === String(filiere.nom).trim().toLowerCase()
+                                        ).length;
 
-                        {etudiantsFiltres.length > 0 && (
-                            <button
-                                onClick={this.handleDownloadPDF}
-                                className="btn btn-primary"
-                                style={{ padding: '8px 16px', fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: '8px' }}
-                            >
-                                📄 Télécharger la liste en PDF
-                            </button>
-                        )}
-                    </div>
+                                        const isSelected = filiereActive === filiere.nom;
 
-                    {etudiantsFiltres.length === 0 ? (
-                        <p style={{ padding: '20px', color: '#64748b', fontStyle: 'italic' }}>
-                            Aucun étudiant n'est actuellement inscrit dans cette filière.
-                        </p>
-                    ) : (
-                        <table className="admin-table" style={{ width: '100%', marginTop: '15px' }}>
-                            <thead>
-                                <tr>
-                                    <th>#</th>
-                                    <th>CNE</th>
-                                    <th>Nom & Prénom</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {etudiantsFiltres.map((etudiant, index) => (
-                                    <tr key={etudiant.id}>
-                                        <td>{index + 1}</td>
-                                        <td>
-                                            <span className="badge-cycle" style={{ fontFamily: 'monospace', fontWeight: 'bold' }}>
-                                                {etudiant.cne}
-                                            </span>
-                                        </td>
-                                        <td><strong>{etudiant.nom} {etudiant.prenom}</strong></td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    )}
-                </div>
+                                        return (
+                                            <button
+                                                key={filiere.id}
+                                                type="button"
+                                                onClick={() => this.handleSelectFiliere(filiere.nom)}
+                                                style={{
+                                                    padding: '10px 18px',
+                                                    borderRadius: '6px',
+                                                    border: '1px solid #cbd5e1',
+                                                    background: isSelected ? '#2563eb' : '#ffffff',
+                                                    color: isSelected ? '#ffffff' : '#1e293b',
+                                                    cursor: 'pointer',
+                                                    fontWeight: '600',
+                                                    transition: 'all 0.2s ease'
+                                                }}
+                                            >
+                                                {filiere.nom} ({count})
+                                            </button>
+                                        );
+                                    })
+                                )}
+                            </div>
+                        </div>
+
+                        <div className="table-container">
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '15px', flexWrap: 'wrap', gap: '10px' }}>
+                                <h3 style={{ margin: 0 }}>
+                                    Étudiants inscrits dans : <span style={{ color: '#2563eb' }}>{filiereActive || 'Aucune'}</span>
+                                </h3>
+
+                                {etudiantsFiltres.length > 0 && (
+                                    <button
+                                        type="button"
+                                        onClick={this.handleDownloadPDF}
+                                        className="btn btn-primary"
+                                        style={{ padding: '8px 16px', fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}
+                                    >
+                                        📄 Télécharger la liste en PDF
+                                    </button>
+                                )}
+                            </div>
+
+                            {etudiantsFiltres.length === 0 ? (
+                                <p style={{ padding: '20px', color: '#64748b', fontStyle: 'italic' }}>
+                                    Aucun étudiant n'est actuellement inscrit dans cette filière.
+                                </p>
+                            ) : (
+                                <table className="admin-table" style={{ width: '100%', marginTop: '15px' }}>
+                                    <thead>
+                                        <tr>
+                                            <th>#</th>
+                                            <th>CNE / ID</th>
+                                            <th>Nom &amp; Prénom</th>
+                                            <th>Email</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {etudiantsFiltres.map((etudiant, index) => (
+                                            <tr key={`${etudiant.id}-${index}`}>
+                                                <td>{index + 1}</td>
+                                                <td>
+                                                    <span className="badge-cycle" style={{ fontFamily: 'monospace', fontWeight: 'bold' }}>
+                                                        {etudiant.cne}
+                                                    </span>
+                                                </td>
+                                                <td><strong>{etudiant.nom} {etudiant.prenom}</strong></td>
+                                                <td>{etudiant.email || '-'}</td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            )}
+                        </div>
+                    </>
+                )}
             </div>
         );
     }

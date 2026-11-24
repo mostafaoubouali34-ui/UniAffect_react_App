@@ -21,7 +21,7 @@ class Navbar extends Component {
                     {isLoggedIn && role === 'students' && (
                         <>
                             <li><Link to="/students/profil">profil</Link></li>
-                            <li><Link to="/students/Suivi">Suivi Dossier</Link></li>
+                            <li><Link to="/students/Suivi">Formation Disponible</Link></li>
                             <li><Link to="/students/Notifications">Notifications</Link></li>
                         </>
                     )}
